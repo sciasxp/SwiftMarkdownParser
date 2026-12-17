@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A diagram Pele rejects now shows a localized message (`MermaidConfiguration.Messages`) and its source in place, and the readiness report stays `ready`; before, one bad diagram failed the whole `mermaid` feature.
 
 ### Added
+- `HTMLRenderOptions.scriptPolicy` (`HTMLScriptPolicy`). The default, `.unrestricted`, changes nothing. `.shellScriptsOnly` writes a Content-Security-Policy as the first element of the document's head that allows, by SHA-256 hash, only the inline scripts the shell writes (runtime prelude, bundled Pele and KaTeX, bootstrap, host scripts), plus `object-src 'none'` and `base-uri 'none'`: a script or event handler in the Markdown's raw HTML does not run, while the rest of that HTML still shows. It needs bundled runtimes (`HTMLRenderingError.scriptPolicyRequiresBundledAsset`) and a complete document (`renderFragment` throws `HTMLRenderingError.scriptPolicyRequiresDocument`).
 - `markdownRuntime` payload version 1 has an additive `rejectedDiagrams` count. `MermaidConfiguration.Messages` has `zoomIn`, `zoomOut` and `reset` (new initializer parameters with catalog defaults) for the zoom controls' accessible names.
 - **🎨 Professional Syntax Highlighting**: Complete syntax highlighting system for code blocks
   - **6 Programming Languages**: JavaScript, TypeScript, Swift, Kotlin, Python, Bash
