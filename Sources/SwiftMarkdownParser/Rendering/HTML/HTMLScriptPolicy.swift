@@ -27,8 +27,8 @@ enum HTMLScriptPolicyHeader {
         }
         var hashes: [String] = []
         for fragment in shellFragments {
-            for match in fragment.matches(of: #/<script>([\s\S]*?)</script>/#) {
-                let hash = "'sha256-\(sha256(of: String(match.output.1)))'"
+            for script in inlineScripts(in: fragment) {
+                let hash = "'sha256-\(sha256(of: script))'"
                 if hashes.contains(hash) == false { hashes.append(hash) }
             }
         }
@@ -37,11 +37,32 @@ enum HTMLScriptPolicyHeader {
         return "<meta http-equiv=\"Content-Security-Policy\" content=\"\(content)\">"
     }
 
+    private static let scriptOpen = Data("<script>".utf8)
+    private static let scriptClose = Data("</script>".utf8)
+
+    /// The text of each `<script>` element without attributes, which is how the shell writes its inline
+    /// scripts. It searches bytes: a fragment carries the runtimes and the KaTeX fonts, over a megabyte.
+    private static func inlineScripts(in fragment: String) -> [Data] {
+        let bytes = Data(fragment.utf8)
+        var scripts: [Data] = []
+        var position = bytes.startIndex
+        while let open = bytes.range(of: scriptOpen, in: position..<bytes.endIndex),
+              let close = bytes.range(of: scriptClose, in: open.upperBound..<bytes.endIndex) {
+            scripts.append(bytes.subdata(in: open.upperBound..<close.lowerBound))
+            position = close.upperBound
+        }
+        return scripts
+    }
+
     /// A browser hashes the script's text after the HTML parser normalizes its line endings.
-    private static func sha256(of script: String) -> String {
-        let text = script
+    private static func sha256(of script: Data) -> String {
+        let hasCarriageReturn = script.withUnsafeBytes { memchr($0.baseAddress, 0x0D, $0.count) != nil }
+        guard hasCarriageReturn, let text = String(bytes: script, encoding: .utf8) else {
+            return Data(SHA256.hash(data: script)).base64EncodedString()
+        }
+        let normalized = text
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
-        return Data(SHA256.hash(data: Data(text.utf8))).base64EncodedString()
+        return Data(SHA256.hash(data: Data(normalized.utf8))).base64EncodedString()
     }
 }
