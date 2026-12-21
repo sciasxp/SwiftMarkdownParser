@@ -33,6 +33,18 @@ import Testing
         #expect(try await html("Hey![not a link]") == "<p>Hey![not a link]</p>\n")
     }
 
+    // MARK: - Literal less-than sign
+
+    @Test(arguments: [
+        ("Use `Result<` here.\n\nThen use `@Observable`.",
+         "<p>Use <code>Result&lt;</code> here.</p>\n<p>Then use <code>@Observable</code>.</p>\n"),
+        ("Use a < b; contact help@example.com for details.",
+         "<p>Use a &lt; b; contact <a href=\"mailto:help@example.com\">help@example.com</a> for details.</p>\n")
+    ])
+    func lessThan_beforeAtSign_remainsLiteralAndParsingContinues(markdown: String, expected: String) async throws {
+        #expect(try await html(markdown) == expected)
+    }
+
     // MARK: - Nesting at the content column
 
     @Test func orderedList_bulletsIndentedToContentColumn_nestInsideItem() async throws {
