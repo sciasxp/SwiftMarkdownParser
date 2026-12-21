@@ -258,7 +258,8 @@ final class MarkdownTokenizer {
         case "&":
             return tokenizeEntity()
         case "<":
-            return tokenizeHTMLOrAutolink()
+            // Bare autolinks are handled above. A non-tag '<' is literal text.
+            return isHTMLTag() ? tokenizeHTMLTag() : tokenizeText()
         case "-":
             return tokenizeDashOrList()
         case "+":
@@ -618,22 +619,6 @@ final class MarkdownTokenizer {
         return Token(type: .entity, content: content, location: startLocation)
     }
     
-    private func tokenizeHTMLOrAutolink() -> Token {
-        
-        // Check if this looks like an HTML tag
-        if isHTMLTag() {
-            return tokenizeHTMLTag()
-        }
-        
-        // Check if this looks like an autolink
-        if isAutolink() {
-            return tokenizeAutolink()
-        }
-        
-        // Default to text
-        return tokenizeText()
-    }
-    
     private func isHTMLTag() -> Bool {
         guard currentChar == "<" else { return false }
         
@@ -671,14 +656,6 @@ final class MarkdownTokenizer {
         }
         
         return Token(type: .htmlTag, content: content, location: startLocation)
-    }
-    
-    private func isAutolink() -> Bool {
-        // Simple check for http:// https:// or email patterns
-        let remaining = String(characters[position...])
-        return remaining.hasPrefix("http://") || 
-               remaining.hasPrefix("https://") || 
-               remaining.contains("@")
     }
     
     private func tokenizeAutolink() -> Token {
