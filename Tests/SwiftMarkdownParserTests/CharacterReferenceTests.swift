@@ -295,6 +295,6 @@ import Testing
     @Test(.timeLimit(.minutes(1)))
     func repeatedUnterminatedReferences_parseInBoundedTime() throws {
         let markdown = String(repeating: "&amp ", count: 20_000)
-        #expect(try text(markdown) == markdown.trimmingCharacters(in: .whitespaces))
+        #expect(try text(markdown) == String(markdown.dropLast()))
     }
 }
