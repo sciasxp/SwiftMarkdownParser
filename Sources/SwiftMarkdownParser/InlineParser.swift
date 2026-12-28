@@ -15,6 +15,9 @@ final class InlineParser {
     private let maximumNestingDepth: Int
     private let hasAmpersand: Bool
     private var nestingDepth = 0
+    /// Where the "]" closing each scanned "[" is, by token position; `nil` when
+    /// its line has none. One scan answers for every "[" it passes.
+    private var closingBrackets: [Int: Int?] = [:]
 
     /// Parses the inline content of one fragment of Markdown Source. The
     /// fragment gets its own line table and tokens, anchored at its start.
@@ -459,33 +462,20 @@ final class InlineParser {
 
         let afterBracketPosition = tokenStream.currentPosition
 
-        // Scan ahead to find the matching ] tracking bracket depth. A reference
-        // link matches on the source text between them, not on the decoded text
-        var sourceLabel = ""
-        var bracketDepth = 1
-        var rightBracketPosition: Int?
-        while !tokenStream.isAtEnd {
-            let token = tokenStream.current
-            if token.type == .newline || token.type == .eof {
-                break
-            }
-            if token.type == .leftBracket {
-                bracketDepth += 1
-            } else if token.type == .rightBracket {
-                bracketDepth -= 1
-                if bracketDepth == 0 {
-                    rightBracketPosition = tokenStream.currentPosition
-                    break
-                }
-            }
-            sourceLabel += token.content
-            tokenStream.advance()
-        }
-
         // If no matching ] found, restore and treat [ as text
-        guard let rbPos = rightBracketPosition else {
+        guard let rbPos = closingBracket(of: linkStartPosition) else {
             tokenStream.setPosition(linkStartPosition)
             return parseText()
+        }
+
+        // A reference link matches on the source text between the brackets, not
+        // on the decoded text. Without definitions there is nothing to match
+        var sourceLabel = ""
+        if !linkReferences.isEmpty {
+            tokenStream.setPosition(afterBracketPosition)
+            while tokenStream.currentPosition < rbPos {
+                sourceLabel += tokenStream.consume().content
+            }
         }
 
         // Restore to after [ and parse link text with bounded loop
@@ -586,6 +576,30 @@ final class InlineParser {
             content: "[\(linkTextContent)]",
             sourceLocation: tokenStream.range(startingAt: startLocation)
         )
+    }
+
+    /// The position of the "]" closing the "[" at `opening`, just consumed, or
+    /// `nil` when its line has none.
+    private func closingBracket(of opening: Int) -> Int? {
+        if let known = closingBrackets[opening] { return known }
+        var open = [opening]
+        while !tokenStream.isAtEnd {
+            let token = tokenStream.current
+            if token.type == .newline || token.type == .eof {
+                break
+            }
+            if token.type == .leftBracket {
+                open.append(tokenStream.currentPosition)
+            } else if token.type == .rightBracket {
+                closingBrackets[open.removeLast()] = tokenStream.currentPosition
+                if open.isEmpty { return tokenStream.currentPosition }
+            }
+            tokenStream.advance()
+        }
+        for unclosed in open {
+            closingBrackets.updateValue(nil, forKey: unclosed)
+        }
+        return nil
     }
 
     private func parseImage() throws -> (any ASTNode)? {

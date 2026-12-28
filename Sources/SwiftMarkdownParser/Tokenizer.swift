@@ -119,7 +119,11 @@ final class MarkdownTokenizer {
     /// in it can start one either. Without it, a long run of many tokens, such
     /// as "a&a&a&", is scanned once per token.
     private var runWithoutEmail: Range<Int> = 0..<0
-    
+
+    /// The last ">", found once: a tag opens only before it. Scanning for ">"
+    /// from each unterminated "<" is quadratic.
+    private lazy var lastClosingAngle = characters.lastIndex(of: ">") ?? 0
+
     /// Initialize tokenizer with markdown source text
     init(_ sourceText: MarkdownSourceText, budget: ParsingBudget) {
         self.sourceText = sourceText
@@ -632,12 +636,8 @@ final class MarkdownTokenizer {
         // Must start with letter
         guard pos < characters.count && characters[pos].isLetter else { return false }
         
-        // Look for closing >
-        while pos < characters.count && characters[pos] != ">" {
-            pos += 1
-        }
-        
-        return pos < characters.count && characters[pos] == ">"
+        // A closing > must follow
+        return pos < lastClosingAngle
     }
     
     private func tokenizeHTMLTag() -> Token {

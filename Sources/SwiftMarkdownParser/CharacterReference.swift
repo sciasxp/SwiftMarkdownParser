@@ -5,7 +5,8 @@ enum CharacterReference {
     static let names: [String: String] = Dictionary(
         uniqueKeysWithValues: nameTable.split(whereSeparator: \.isWhitespace).map { entry in
             let parts = entry.split(separator: ":")
-            let scalars = parts[1].split(separator: ",").compactMap { UInt32($0, radix: 16).flatMap(Unicode.Scalar.init) }
+            let scalars = parts[1].split(separator: ",")
+                .compactMap { UInt32($0, radix: 16).flatMap(Unicode.Scalar.init) }
             return (String(parts[0]), String(String.UnicodeScalarView(scalars)))
         }
     )
