@@ -154,6 +154,10 @@ rich-content adapter seam.
   the Block Phase, which also records Link Reference Definitions when a
   paragraph closes; inline meaning is interpreted only by the Inline Phase,
   after every block and definition is known (ADR 0016).
+- Recognize and decode character references only through `CharacterReference`
+  (`CharacterReference.swift`, with the HTML5 names in
+  `CharacterReferenceNames.swift`). Tokens keep the source text; the parsers
+  decode where they consume text, never in code or math.
 - Implement generic analysis with `depthFirst()` and transformations with one
   `rewriting(_:)` pass instead of adding recursive walkers to callers.
 - Keep output-specific behavior inside its renderer. Do not introduce a shared

@@ -44,7 +44,7 @@ Markdown Source
 ## Key Source Directories
 
 - `Sources/SwiftMarkdownParser/` — all library code
-  - Construction: `Parsing/SwiftMarkdownParser.swift` and `Parsing/LinkReference.swift`; at the root, `Tokenizer.swift`, `BlockParser.swift` (Block Phase), `InlinePhase.swift`, `InlineParser.swift`, `MarkdownSourceText.swift`, `LinkReferenceDefinitionParser.swift`, `ParsingBudget.swift`, `MarkdownDocumentValidator.swift`
+  - Construction: `Parsing/SwiftMarkdownParser.swift` and `Parsing/LinkReference.swift`; at the root, `Tokenizer.swift`, `BlockParser.swift` (Block Phase), `InlinePhase.swift`, `InlineParser.swift`, `CharacterReference.swift` and `CharacterReferenceNames.swift`, `MarkdownSourceText.swift`, `LinkReferenceDefinitionParser.swift`, `ParsingBudget.swift`, `MarkdownDocumentValidator.swift`
   - Destination policy: `MarkdownDestination.swift` (link, image, and autolink safety and base-URL resolution for both outputs)
   - AST: `AST.swift`, `ASTTraversal.swift`, `ASTRewriter.swift`
   - HTML output: `Rendering/HTML/`
@@ -68,7 +68,7 @@ Markdown Source
 - **Script policy** — `HTMLRenderOptions.scriptPolicy = .shellScriptsOnly` hashes every inline script of the shell (`HTMLScriptPolicyHeader`) into a CSP `<meta>` in the head; only shell-owned fragments are hashed, never the body. Changing a shell script's bytes changes its hash automatically, but a caller that rewrites the rendered scripts afterwards breaks them. It refuses `.cdn`/`.custom` runtimes and fragments.
 - **Browser readiness is semantic** — on macOS, `MarkdownWebView.onRender` succeeds after required runtimes initialize, not merely after WebKit navigation finishes.
 - **Diagrams are drawn by Pele, not Mermaid** — the ```` ```mermaid ```` fence is only the syntax. `MermaidConfiguration` projects `--pele-*` CSS variables and `pele.mount` options; Pele rejects a diagram through `onError`, and the package then shows `MermaidConfiguration.Messages.diagramFailed` plus the escaped source. A missing runtime reports feature `mermaid` as failed in the `markdownRuntime` report. The report also carries an additive `rejectedDiagrams` count (diagrams Pele refused or that threw while mounting); an exception from `pele.mount` makes the report `failed` with `["mermaid"]` after every diagram was attempted.
-- **HTML entity decoding is not implemented** — entities like `&amp;` pass through as-is.
+- **Character references are decoded during construction** — `CharacterReference` is the one place that recognizes them (CommonMark 0.30 section 2.5). An `.entity` token keeps the source text and is decoded where it is consumed, so code and math stay literal; reference link labels match on their source text. `CharacterReferenceNames.swift` holds every `;`-terminated name of the HTML5 list.
 
 ## Code Style
 

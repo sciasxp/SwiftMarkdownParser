@@ -13,6 +13,7 @@ final class InlineParser {
     private let budget: ParsingBudget
     private let linkReferences: [String: LinkReference]
     private let maximumNestingDepth: Int
+    private let hasAmpersand: Bool
     private var nestingDepth = 0
 
     /// Parses the inline content of one fragment of Markdown Source. The
@@ -31,7 +32,8 @@ final class InlineParser {
             tokenStream: TokenStream(tokenizer.tokenize(), budget: budget),
             budget: budget,
             linkReferences: linkReferences,
-            maximumNestingDepth: maximumNestingDepth
+            maximumNestingDepth: maximumNestingDepth,
+            hasAmpersand: source.text.contains("&")
         )
         return try parser.parseAll()
     }
@@ -40,12 +42,14 @@ final class InlineParser {
         tokenStream: TokenStream,
         budget: ParsingBudget,
         linkReferences: [String: LinkReference],
-        maximumNestingDepth: Int
+        maximumNestingDepth: Int,
+        hasAmpersand: Bool
     ) {
         self.tokenStream = tokenStream
         self.budget = budget
         self.linkReferences = linkReferences
         self.maximumNestingDepth = maximumNestingDepth
+        self.hasAmpersand = hasAmpersand
     }
 
     private func parseAll() throws -> [any ASTNode] {
@@ -182,7 +186,13 @@ final class InlineParser {
 
     private func parseText() -> AST.TextNode {
         let token = tokenStream.consume()
-        return AST.TextNode(content: token.content, sourceLocation: token.location)
+        return AST.TextNode(content: text(of: token), sourceLocation: token.location)
+    }
+
+    /// The text `token` shows. References are decoded here, on consumption, so
+    /// that code and math, which read `content`, keep the source.
+    private func text(of token: Token) -> String {
+        token.type == .entity || token.type == .autolink ? CharacterReference.decode(token.content) : token.content
     }
 
     /// Consumes the token ending a line (a line ending, or a backslash
@@ -449,7 +459,9 @@ final class InlineParser {
 
         let afterBracketPosition = tokenStream.currentPosition
 
-        // Scan ahead to find the matching ] tracking bracket depth
+        // Scan ahead to find the matching ] tracking bracket depth. A reference
+        // link matches on the source text between them, not on the decoded text
+        var sourceLabel = ""
         var bracketDepth = 1
         var rightBracketPosition: Int?
         while !tokenStream.isAtEnd {
@@ -466,6 +478,7 @@ final class InlineParser {
                     break
                 }
             }
+            sourceLabel += token.content
             tokenStream.advance()
         }
 
@@ -532,6 +545,7 @@ final class InlineParser {
         if tokenStream.check(.leftBracket) {
             if let link = try parseReferenceLink(
                 linkText: linkText,
+                sourceLabel: sourceLabel,
                 isImage: isImage,
                 startLocation: startLocation
             ) {
@@ -542,18 +556,18 @@ final class InlineParser {
         }
 
         // Shortcut reference link: [ref]
-        let refLabel = linkText.compactMap { node in
+        let linkTextContent = linkText.compactMap { node in
             if let textNode = node as? AST.TextNode {
                 return textNode.content
             }
             return nil
         }.joined()
 
-        if let reference = linkReferences[LinkReferenceDefinitionParser.normalizeLabel(refLabel)] {
+        if let reference = linkReferences[LinkReferenceDefinitionParser.normalizeLabel(sourceLabel)] {
             if isImage {
                 return AST.ImageNode(
                     url: reference.url,
-                    altText: refLabel,
+                    altText: linkTextContent,
                     title: reference.title,
                     sourceLocation: tokenStream.range(startingAt: startLocation)
                 )
@@ -568,13 +582,6 @@ final class InlineParser {
         }
 
         // Not a valid link, treat as text - reconstruct the original bracket content
-        let linkTextContent = linkText.compactMap { node in
-            if let textNode = node as? AST.TextNode {
-                return textNode.content
-            }
-            return nil
-        }.joined()
-
         return AST.TextNode(
             content: "[\(linkTextContent)]",
             sourceLocation: tokenStream.range(startingAt: startLocation)
@@ -628,7 +635,7 @@ final class InlineParser {
 
             if tokenStream.current.content == "\"" {
                 tokenStream.advance() // consume closing quote
-                title = titleContent
+                title = CharacterReference.decode(titleContent)
             }
         }
 
@@ -641,6 +648,7 @@ final class InlineParser {
             // Invalid link syntax
             return nil
         }
+        url = CharacterReference.decode(url)
 
         if isImage {
             // For images, extract alt text from linkText
@@ -667,7 +675,12 @@ final class InlineParser {
         }
     }
 
-    private func parseReferenceLink(linkText: [any ASTNode], isImage: Bool, startLocation: SourceLocation) throws -> (any ASTNode)? {
+    private func parseReferenceLink(
+        linkText: [any ASTNode],
+        sourceLabel: String,
+        isImage: Bool,
+        startLocation: SourceLocation
+    ) throws -> (any ASTNode)? {
         guard tokenStream.match(.leftBracket) else { return nil }
 
         var refLabel = ""
@@ -681,12 +694,7 @@ final class InlineParser {
 
         // If empty reference, use link text as reference
         if refLabel.isEmpty {
-            refLabel = linkText.compactMap { node in
-                if let textNode = node as? AST.TextNode {
-                    return textNode.content
-                }
-                return nil
-            }.joined()
+            refLabel = sourceLabel
         }
 
         guard let reference = linkReferences[LinkReferenceDefinitionParser.normalizeLabel(refLabel)] else {
@@ -731,11 +739,13 @@ final class InlineParser {
 
     private func parseAutolink() -> AST.AutolinkNode? {
         let token = tokenStream.consume()
-        let displayText = token.content.trimmingCharacters(in: CharacterSet(charactersIn: "<>"))
+        // The source decides the kind of link; a decoded "@" does not
+        let source = token.content.trimmingCharacters(in: CharacterSet(charactersIn: "<>"))
+        let displayText = CharacterReference.decode(source)
         let url: String
-        if displayText.contains("@") && !displayText.contains("://") {
+        if source.contains("@") && !source.contains("://") {
             url = "mailto:" + displayText
-        } else if displayText.hasPrefix("www.") {
+        } else if source.hasPrefix("www.") {
             url = "https://" + displayText
         } else {
             url = displayText
@@ -761,6 +771,8 @@ final class InlineParser {
 
         var content: [any ASTNode] = []
         var foundClosing = false
+        // Code spans and math are plain tokens in here, but stay literal
+        var literalEnd = 0
 
         // Look for closing ~~
         while !tokenStream.isAtEnd {
@@ -775,8 +787,15 @@ final class InlineParser {
             }
 
             // Add content inside strikethrough
+            if hasAmpersand && tokenStream.currentPosition >= literalEnd {
+                literalEnd = try endOfLiteralSpan()
+            }
+            let isLiteral = tokenStream.currentPosition < literalEnd
             let token = tokenStream.consume()
-            content.append(AST.TextNode(content: token.content, sourceLocation: token.location))
+            content.append(AST.TextNode(
+                content: isLiteral ? token.content : text(of: token),
+                sourceLocation: token.location
+            ))
         }
 
         if foundClosing {
@@ -791,4 +810,13 @@ final class InlineParser {
         }
     }
 
+    /// The position after the code span or inline math that starts at the
+    /// current token, without consuming it; 0 when none starts there.
+    private func endOfLiteralSpan() throws -> Int {
+        let start = tokenStream.currentPosition
+        defer { tokenStream.setPosition(start) }
+        if tokenStream.check(.backtick), try parseCodeSpan() != nil { return tokenStream.currentPosition }
+        if tokenStream.check(.dollarSign), try parseInlineMath() != nil { return tokenStream.currentPosition }
+        return 0
+    }
 }

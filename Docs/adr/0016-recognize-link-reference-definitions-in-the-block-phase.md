@@ -83,9 +83,9 @@ The pre-read stays in stage 1.
   at the start of its raw text with `LinkReferenceDefinitionParser`, as
   CommonMark 0.30 section 4.7 specifies, including inside block quotes and list
   items, with labels, destinations, and titles that continue on the following
-  lines. Backslash escapes are decoded in destinations and titles. The first
-  definition of a label wins; the definitions leave the paragraph, and a
-  paragraph of only definitions leaves no block.
+  lines. Backslash escapes and character references are decoded in destinations
+  and titles. The first definition of a label wins; the definitions leave the
+  paragraph, and a paragraph of only definitions leaves no block.
 - A definition cannot interrupt a paragraph (strict CommonMark). Lines that are
   only definitions cannot be a setext heading's text, so `===` after them
   continues the paragraph and `---` is a thematic break (examples 215 and 216).
@@ -106,13 +106,13 @@ constructs that cross a line (42, 335-337, 640), lazy continuation, interrupting
 blocks, soft and hard breaks, and examples 318 and 324 are in
 `ParagraphContinuationTests`, which pass without known issues.
 
-A case that still fails is marked with `withKnownIssue` and names its cause.
-After stage 2 every case passes except example 194, whose definition is
-recognized but whose shortcut reference `[Foo*bar\]]` is not: the Inline Phase
-matches a shortcut reference on its decoded link text (`Foo*bar]`) instead of
-its raw label (`Foo*bar\]`). That is inline label matching, outside the Block
-Phase, and stays a known issue with that cause. Example 202 passes because
-escapes are decoded.
+After stage 2 every case passed except example 194, whose definition was
+recognized but whose shortcut reference `[Foo*bar\]]` was not: the Inline Phase
+matched a shortcut reference on its decoded link text (`Foo*bar]`) instead of
+its raw label (`Foo*bar\]`). Character reference decoding later made the three
+forms of reference link match on the source text of the label, as CommonMark
+specifies, so example 194 passes and no case is a known issue. Example 202
+passes because escapes are decoded.
 
 No 4.7 example is out of scope. Rendering a raw HTML block as escaped text is
 out of scope: it is the HTML renderer's raw-HTML policy, not construction.
@@ -215,8 +215,8 @@ units per character, and doubling them doubles both their cost and their time.
 
 ## Validation
 
-- The whole suite passes with one known issue (example 194). Changes to
-  existing tests: the pinned work costs; the known-issue markers that paragraph
+- At stage 2 the whole suite passed with one known issue (example 194, since
+  resolved). Changes to existing tests: the pinned work costs; the known-issue markers that paragraph
   continuation (example 216) and stage 2 resolved; the signature notation,
   which now shows autolinks, so the case "Definition cannot interrupt a
   paragraph" expects its URL as a GFM autolink; and the two tests of

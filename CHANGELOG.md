@@ -124,6 +124,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Large Document Parsing**: Fixed issue where parser would stop at 100 blocks, preventing full document parsing
 - **Infinite Loop Protection**: Improved detection and prevention of parser infinite loops
 - **Performance**: Better handling of complex documents with many elements
+- **Character References**: Named, decimal, and hexadecimal references are decoded as CommonMark 0.30 section 2.5 specifies, instead of staying literal in the AST and in both outputs; this is an intentional behavior change
+  - They are decoded in text, link and image destinations and titles, image alt text, GFM autolinks, and fence info strings; code, math, Mermaid, HTML blocks, and HTML tags keep the source, and a decoded character never acts as Markdown syntax
+  - A `&` that starts no reference is one literal character; before, it took everything up to `;` or a space with it, so `**R&D**` and `[a](/u?x=1&y=2)` lost their closing delimiter
+  - Reference links match on the source text of their label, so `[*foo*]` and `[Foo*bar\]]` now find their definitions
 
 ### Security
 - **Destination Scheme Bypass**: A TAB, LF, or CR inside a destination's scheme (for example `java<TAB>script:alert(1)` in a reference definition) no longer reaches `href` or `src`; destinations are normalized the way browsers parse URLs before the scheme is checked

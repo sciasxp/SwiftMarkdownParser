@@ -131,7 +131,7 @@ enum LinkReferenceDefinitionParser {
 
         /// `<…>` on one line, possibly empty, or a non-empty run of
         /// non-whitespace characters with balanced parentheses. Returns the
-        /// destination with backslash escapes decoded.
+        /// destination with backslash escapes and references decoded.
         mutating func destination() -> String? {
             if take("<") {
                 var destination = ""
@@ -142,11 +142,9 @@ enum LinkReferenceDefinitionParser {
                         return destination
                     case "<":
                         return nil
-                    case "\\":
-                        destination.append(escaped())
                     default:
                         guard !MarkdownSourceText.isLineEnding(character) else { return nil }
-                        destination.append(character)
+                        destination += decoded(character)
                     }
                 }
                 return nil
@@ -163,14 +161,14 @@ enum LinkReferenceDefinitionParser {
                     depth -= 1
                 }
                 position += 1
-                destination.append(character == "\\" ? escaped() : character)
+                destination += decoded(character)
             }
             guard depth == 0, !destination.isEmpty else { return nil }
             return destination
         }
 
         /// `"…"`, `'…'`, or `(…)`, possibly over several lines. Returns the
-        /// title with backslash escapes decoded.
+        /// title with backslash escapes and references decoded.
         mutating func title() -> String? {
             let closing: Character
             switch current {
@@ -190,9 +188,18 @@ enum LinkReferenceDefinitionParser {
                 if character == "(" && opening == "(" {
                     return nil
                 }
-                title.append(character == "\\" ? escaped() : character)
+                title += decoded(character)
             }
             return nil
+        }
+
+        /// What the just consumed `character` stands for: itself, or the
+        /// escape or reference it starts, which is consumed too.
+        private mutating func decoded(_ character: Character) -> String {
+            if character == "\\" { return String(escaped()) }
+            guard let reference = CharacterReference.match(in: text, at: position - 1) else { return String(character) }
+            position += reference.length - 1
+            return reference.value
         }
 
         /// After a backslash: the escaped punctuation character, consumed, or

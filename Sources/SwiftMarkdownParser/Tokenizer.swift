@@ -114,6 +114,11 @@ final class MarkdownTokenizer {
 
     // State tracking for math blocks
     private var inMathBlock: Bool = false
+
+    /// A run already scanned for an email address in vain: no later position
+    /// in it can start one either. Without it, a long run of many tokens, such
+    /// as "a&a&a&", is scanned once per token.
+    private var runWithoutEmail: Range<Int> = 0..<0
     
     /// Initialize tokenizer with markdown source text
     init(_ sourceText: MarkdownSourceText, budget: ParsingBudget) {
@@ -598,25 +603,19 @@ final class MarkdownTokenizer {
         return Token(type: .backslash, content: content, location: startLocation)
     }
     
+    /// An `.entity` token keeps the source of one valid reference; any other
+    /// "&" is literal text of its own.
     private func tokenizeEntity() -> Token {
         let startLocation = currentLocation
+        let reference = CharacterReference.match(in: characters, at: position)
         var content = ""
-        
-        content.append(currentChar) // &
-        advance()
-        
-        // Read until ; or whitespace
-        while !isAtEnd && currentChar != ";" && !currentChar.isWhitespace {
+
+        for _ in 0..<(reference?.length ?? 1) {
             content.append(currentChar)
             advance()
         }
-        
-        if currentChar == ";" {
-            content.append(currentChar)
-            advance()
-        }
-        
-        return Token(type: .entity, content: content, location: startLocation)
+
+        return Token(type: reference == nil ? .text : .entity, content: content, location: startLocation)
     }
     
     private func isHTMLTag() -> Bool {
@@ -677,7 +676,8 @@ final class MarkdownTokenizer {
             return tokenizeAutolink()
         }
 
-        guard currentChar.isLetter || currentChar.isNumber else { return nil }
+        guard currentChar.isLetter || currentChar.isNumber,
+              !runWithoutEmail.contains(position) else { return nil }
         var scan = position
         var atPosition: Int?
         var dotAfterAt = false
@@ -697,7 +697,10 @@ final class MarkdownTokenizer {
         guard let atPosition,
               atPosition > position,
               dotAfterAt,
-              finalCharacter != "." else { return nil }
+              finalCharacter != "." else {
+            runWithoutEmail = position..<scan
+            return nil
+        }
         return tokenizeAutolink()
     }
 

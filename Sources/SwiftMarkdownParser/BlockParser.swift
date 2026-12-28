@@ -508,7 +508,9 @@ final class BlockParser {
         }
 
         if !infoString.isEmpty {
-            language = infoString.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .whitespaces).first
+            // Decoded after splitting, so a decoded space does not end the language
+            let words = infoString.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .whitespaces)
+            language = words.first.map(CharacterReference.decode)
         }
 
         // Skip newline after opening fence

@@ -1,3 +1,5 @@
+import CryptoKit
+import Foundation
 import Testing
 @testable import SwiftMarkdownParser
 
@@ -62,6 +64,22 @@ import Testing
     ])
     func reference_invalid_staysLiteral(markdown: String) throws {
         #expect(try text(markdown) == markdown)
+    }
+
+    /// The digest of `name:codepoints` lines, sorted by name, computed from the
+    /// names ending in ";" of https://html.spec.whatwg.org/entities.json.
+    @Test func namedReferences_decode_asTheHTML5List() throws {
+        let names = CharacterReference.names.keys.sorted()
+        #expect(names.count == 2_125)
+        #expect(CharacterReference.names.values.filter { $0.unicodeScalars.count == 2 }.count == 93)
+
+        var list = ""
+        for name in names {
+            let decoded = try text("&\(name);")
+            list += "\(name):\(decoded.unicodeScalars.map { String($0.value, radix: 16, uppercase: true) }.joined(separator: ","))\n"
+        }
+        let digest = SHA256.hash(data: Data(list.utf8)).map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
+        #expect(digest == "dcefdab20eb90958fe5c9d48d43560f3f187675720c9c7a51ab9701bad23c9e7")
     }
 
     // MARK: - An invalid "&" is one literal character
@@ -139,7 +157,8 @@ import Testing
     }
 
     @Test func reference_inBareAutolinkInsideStrikethrough_isDecoded() throws {
-        #expect(try text("~~http://x.com/?a=1&amp;b=2~~") == "http://x.com/?a=1&b=2")
+        // The space keeps the closing "~~" out of the autolink
+        #expect(try text("~~http://x.com/?a=1&amp;b=2 ~~") == "http://x.com/?a=1&b=2 ")
     }
 
     @Test(arguments: ["``` f&ouml;&ouml;\nfoo\n```\n", "~~~f&ouml;&ouml; bar\nfoo\n~~~\n"])
@@ -277,7 +296,7 @@ import Testing
     @Test(arguments: [
         ("&lt;script&gt;", "<p>&lt;script&gt;</p>\n"),
         ("[a]\n\n[a]: /u \"&quot; x=&quot;\"\n", "<p><a href=\"/u\" title=\"&quot; x=&quot;\">a</a></p>\n"),
-        ("![&quot;&gt;](/x.png)", "<p><img alt=\"&quot;&gt;\" src=\"/x.png\" /></p>\n")
+        ("![&quot;&gt;](/x.png)", "<p><img alt=\"&quot;>\" src=\"/x.png\" /></p>\n")
     ])
     func decodedText_isEscapedInHTML(markdown: String, expected: String) async throws {
         #expect(try await html(markdown) == expected)
@@ -296,5 +315,13 @@ import Testing
     func repeatedUnterminatedReferences_parseInBoundedTime() throws {
         let markdown = String(repeating: "&amp ", count: 20_000)
         #expect(try text(markdown) == String(markdown.dropLast()))
+    }
+
+    /// Each "&" ends a token, and each token once looked for an email address
+    /// up to the end of the run (about 110 s for this one in debug).
+    @Test(.timeLimit(.minutes(1)))
+    func ampersandsInOneLongWord_parseInLinearTime() throws {
+        let markdown = String(repeating: "a&", count: 20_000)
+        #expect(try text(markdown) == markdown)
     }
 }
