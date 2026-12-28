@@ -76,7 +76,8 @@ import Testing
         var list = ""
         for name in names {
             let decoded = try text("&\(name);")
-            list += "\(name):\(decoded.unicodeScalars.map { String($0.value, radix: 16, uppercase: true) }.joined(separator: ","))\n"
+            let codePoints = decoded.unicodeScalars.map { String($0.value, radix: 16, uppercase: true) }
+            list += "\(name):\(codePoints.joined(separator: ","))\n"
         }
         let digest = SHA256.hash(data: Data(list.utf8)).map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
         #expect(digest == "dcefdab20eb90958fe5c9d48d43560f3f187675720c9c7a51ab9701bad23c9e7")
@@ -322,6 +323,24 @@ import Testing
     @Test(.timeLimit(.minutes(1)))
     func ampersandsInOneLongWord_parseInLinearTime() throws {
         let markdown = String(repeating: "a&", count: 20_000)
+        #expect(try text(markdown) == markdown)
+    }
+
+    /// Each unterminated "<" once looked for ">" up to the end of the text. That
+    /// scan charges no work, so only time shows it: about 30 s in debug for this
+    /// one, under 1 s when linear.
+    @Test func unterminatedTagsAfterAmpersands_parseInLinearTime() throws {
+        let markdown = String(repeating: "&<a", count: 20_000)
+        var content = ""
+        let elapsed = try ContinuousClock().measure { content = try text(markdown) }
+        #expect(content == markdown)
+        #expect(elapsed < .seconds(10))
+    }
+
+    /// Each "[" once looked for its "]" up to the end of the line, more work
+    /// than the default limit allows.
+    @Test func unclosedBracketsAfterAmpersands_parseWithDefaultLimits() throws {
+        let markdown = String(repeating: "[&", count: 4_000)
         #expect(try text(markdown) == markdown)
     }
 }
