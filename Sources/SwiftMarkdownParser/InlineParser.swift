@@ -9,6 +9,7 @@ import Foundation
 /// Parser for inline markdown elements
 final class InlineParser {
 
+    private let sourceText: MarkdownSourceText
     private let tokenStream: TokenStream
     private let budget: ParsingBudget
     private let linkReferences: [String: LinkReference]
@@ -18,6 +19,10 @@ final class InlineParser {
     /// Where the "]" closing each scanned "[" is, by token position; `nil` when
     /// its line has none. One scan answers for every "[" it passes.
     private var closingBrackets: [Int: Int?] = [:]
+    /// The last destination that closed no link, from the position where it was
+    /// scanned to where it stopped. A destination starting inside it stops at
+    /// the same token and closes none either.
+    private var unclosedDestination: ClosedRange<Int>?
 
     /// Parses the inline content of one fragment of Markdown Source. The
     /// fragment gets its own line table and tokens, anchored at its start.
@@ -27,11 +32,10 @@ final class InlineParser {
         linkReferences: [String: LinkReference],
         maximumNestingDepth: Int
     ) throws -> [any ASTNode] {
-        let tokenizer = MarkdownTokenizer(
-            MarkdownSourceText(source.text, startingAt: source.start, budget: budget),
-            budget: budget
-        )
+        let sourceText = MarkdownSourceText(source.text, startingAt: source.start, budget: budget)
+        let tokenizer = MarkdownTokenizer(sourceText, budget: budget)
         let parser = InlineParser(
+            sourceText: sourceText,
             tokenStream: TokenStream(tokenizer.tokenize(), budget: budget),
             budget: budget,
             linkReferences: linkReferences,
@@ -42,12 +46,14 @@ final class InlineParser {
     }
 
     private init(
+        sourceText: MarkdownSourceText,
         tokenStream: TokenStream,
         budget: ParsingBudget,
         linkReferences: [String: LinkReference],
         maximumNestingDepth: Int,
         hasAmpersand: Bool
     ) {
+        self.sourceText = sourceText
         self.tokenStream = tokenStream
         self.budget = budget
         self.linkReferences = linkReferences
@@ -461,21 +467,12 @@ final class InlineParser {
         guard tokenStream.match(.leftBracket) else { return parseText() }
 
         let afterBracketPosition = tokenStream.currentPosition
+        let labelStart = tokenStream.currentLocation.offset
 
         // If no matching ] found, restore and treat [ as text
         guard let rbPos = closingBracket(of: linkStartPosition) else {
             tokenStream.setPosition(linkStartPosition)
             return parseText()
-        }
-
-        // A reference link matches on the source text between the brackets, not
-        // on the decoded text. Without definitions there is nothing to match
-        var sourceLabel = ""
-        if !linkReferences.isEmpty {
-            tokenStream.setPosition(afterBracketPosition)
-            while tokenStream.currentPosition < rbPos {
-                sourceLabel += tokenStream.consume().content
-            }
         }
 
         // Restore to after [ and parse link text with bounded loop
@@ -502,6 +499,8 @@ final class InlineParser {
                 }
             }
         }
+
+        let labelEnd = tokenStream.currentLocation.offset
 
         guard tokenStream.match(.rightBracket) else {
             // No closing bracket, treat as text - reconstruct the original content
@@ -530,6 +529,15 @@ final class InlineParser {
             tokenStream.setPosition(linkStartPosition)
             return parseText()
         }
+
+        // A reference link matches on the source text between the brackets, not
+        // on the decoded text. It is sliced from the source: reading the label's
+        // tokens again would charge it twice. Without definitions there is
+        // nothing to match
+        let origin = sourceText.location(at: 0).offset
+        let sourceLabel = linkReferences.isEmpty
+            ? ""
+            : sourceText.string(in: (labelStart - origin)..<(labelEnd - origin))
 
         // Check for reference link: [text][ref] or [text][]
         if tokenStream.check(.leftBracket) {
@@ -623,6 +631,10 @@ final class InlineParser {
             tokenStream.advance()
         }
 
+        // Scanning again from every "](" of a run that closes no link is quadratic
+        let destinationStart = tokenStream.currentPosition
+        if unclosedDestination?.contains(destinationStart) == true { return nil }
+
         // Parse URL
         var url = ""
         while !tokenStream.isAtEnd &&
@@ -631,6 +643,7 @@ final class InlineParser {
               tokenStream.current.content != "\"" {
             url += tokenStream.consume().content
         }
+        let destinationEnd = tokenStream.currentPosition
 
         // Skip whitespace
         while tokenStream.check(.whitespace) {
@@ -660,6 +673,7 @@ final class InlineParser {
 
         guard tokenStream.match(.rightParen) else {
             // Invalid link syntax
+            unclosedDestination = destinationStart...destinationEnd
             return nil
         }
         url = CharacterReference.decode(url)
