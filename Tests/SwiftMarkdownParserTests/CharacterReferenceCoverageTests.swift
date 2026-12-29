@@ -10,7 +10,13 @@ import Testing
             let parser = SwiftMarkdownParser(resourceLimits: .init(maximumWork: work))
             return (try? parser.parse(String(repeating: unit, count: count))) != nil
         }
-        let cost = try #require((1...20_000).first { accepts(200, work: $0) })
+        // Acceptance is monotonic in maximumWork, so halving the range finds the smallest accepted value.
+        var (low, high) = (1, 20_000)
+        while low < high {
+            let middle = (low + high) / 2
+            if accepts(200, work: middle) { high = middle } else { low = middle + 1 }
+        }
+        let cost = try #require(accepts(200, work: low) ? low : nil)
         #expect(accepts(400, work: 2 * cost + 50))
     }
 
