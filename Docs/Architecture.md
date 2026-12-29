@@ -205,6 +205,8 @@ Sources/SwiftMarkdownParser/
 ├── BlockParser.swift                  Block Phase: block structure, raw inline text
 ├── InlinePhase.swift                  Inline Phase: inline meaning after all blocks
 ├── InlineParser.swift                 internal inline parser for one fragment
+├── CharacterReference.swift           recognizes and decodes character references
+├── CharacterReferenceNames.swift      HTML5 names of character references
 ├── LinkReferenceDefinitionParser.swift definitions at the start of a paragraph
 ├── ParsingBudget.swift                deterministic resource limits
 ├── MarkdownDocumentValidator.swift    document validation
