@@ -120,6 +120,11 @@ final class MarkdownTokenizer {
     /// as "a&a&a&", is scanned once per token.
     private var runWithoutEmail: Range<Int> = 0..<0
 
+    /// A stretch found to hold no thematic break: one of its characters and
+    /// blanks, too few of them or ending at something else. Trying again from
+    /// each of those characters is quadratic.
+    private var runWithoutThematicBreak: Range<Int> = 0..<0
+
     /// The last ">", found once: a tag opens only before it. Scanning for ">"
     /// from each unterminated "<" is quadratic.
     private lazy var lastClosingAngle = characters.lastIndex(of: ">") ?? 0
@@ -828,8 +833,9 @@ final class MarkdownTokenizer {
         let startLocation = currentLocation
         let char = currentChar
         
-        guard char == "-" || char == "*" || char == "_" else { return nil }
-        
+        guard char == "-" || char == "*" || char == "_",
+              !runWithoutThematicBreak.contains(position) else { return nil }
+
         var count = 0
         var pos = position
         
@@ -844,13 +850,17 @@ final class MarkdownTokenizer {
                 break
             } else {
                 // Other characters break the pattern
+                runWithoutThematicBreak = position..<pos
                 return nil
             }
             pos += 1
         }
-        
+
         // Must have at least 3 characters
-        guard count >= 3 else { return nil }
+        guard count >= 3 else {
+            runWithoutThematicBreak = position..<pos
+            return nil
+        }
         
         // Consume the entire line
         var content = ""
@@ -1178,6 +1188,13 @@ final class TokenStream {
         advance()
         return token
     }
+
+    /// The content of the tokens at `positions`, joined. Charges one unit per
+    /// token: with the one spent moving past it, what consuming it costs.
+    func content(in positions: Range<Int>) -> String {
+        budget.consumeWork(positions.count)
+        return positions.reduce(into: "") { $0 += tokens[$1].content }
+    }
     
     /// Check if current token matches the given type
     func check(_ type: TokenType) -> Bool {
@@ -1204,6 +1221,12 @@ final class TokenStream {
     func setPosition(_ pos: Int) {
         budget.consumeWork()
         position = max(0, min(pos, tokens.count))
+    }
+
+    /// Moves to a position already read past. Unlike `setPosition` it charges
+    /// no work: it reads nothing.
+    func seek(to position: Int) {
+        self.position = position
     }
 
     /// Location of the current token, or of the last token once past the
