@@ -343,4 +343,24 @@ import Testing
         let markdown = String(repeating: "[&", count: 4_000)
         #expect(try text(markdown) == markdown)
     }
+
+    /// Each "](" once looked for the end of its destination up to the end of
+    /// the run, more work than the default limit allows.
+    @Test(arguments: ["[](&", "[x](&", "[&](", "![](&", "![x](&"])
+    func unclosedDestinationsAfterAmpersands_parseWithDefaultLimits(unit: String) throws {
+        let markdown = String(repeating: unit, count: 16_000)
+        #expect(try text(markdown) == markdown)
+    }
+
+    /// Without "&", a link beside a definition costs what it did before
+    /// references were decoded.
+    @Test(arguments: [
+        ("[a](/b)\n\n[d]: /u", 192),
+        ("[" + String(repeating: "a ", count: 100) + "a](/b)\n\n[d]: /u", 3_692),
+        ("[d]\n\n[d]: /u", 143),
+        ("[d][]\n\n[d]: /u", 169)
+    ] as [(String, Int)])
+    func linkBesideADefinition_withoutAmpersand_costsNoMoreThanBefore(markdown: String, work: Int) throws {
+        _ = try SwiftMarkdownParser(resourceLimits: .init(maximumWork: work)).parse(markdown)
+    }
 }
