@@ -46,6 +46,16 @@ import Testing
         #expect(try text(markdown) == markdown)
     }
 
+    /// Only what follows its "]" says that a link fails, and the text before it
+    /// was parsed first, at every level.
+    @MainActor
+    @Test(arguments: ["&", "x"], ["](x", "][x]", "][]"])
+    func failedLinksAroundLongText_parseWithDefaultLimits(prefix: String, closing: String) throws {
+        let markdown = prefix + String(repeating: "[", count: 40) + String(repeating: "a ", count: 10_000)
+            + String(repeating: closing, count: 40)
+        #expect(try text(markdown) == markdown)
+    }
+
     /// An inline link reaching past the "]" around it is discarded, and the
     /// next one once read the same destination and title again.
     @Test(
@@ -88,7 +98,9 @@ import Testing
         ("[**a** [b](/c)](", "<p>[<strong>a</strong> <a href=\"/c\">b</a>](</p>\n"),
         ("[[a][d]](\n\n[d]: /u", "<p>[<a href=\"/u\">a</a>](</p>\n"),
         ("[*[](x]y*)", "<p>[*[](x]y*)</p>\n"),
-        ("[a *[b](c]d) e*](f", "<p>[a *[b](c]d) e*](f</p>\n")
+        ("[a *[b](c]d) e*](f", "<p>[a *[b](c]d) e*](f</p>\n"),
+        ("[[d][]][]\n\n[d]: /u", "<p>[<a href=\"/u\">d</a>][]</p>\n"),
+        ("[a \\[ b][]\n\n[a \\[ b]: /u", "<p><a href=\"/u\">a [ b</a></p>\n")
     ])
     func stretchReadAgain_keepsTheDocument(markdown: String, expected: String) async throws {
         #expect(try await HTMLRenderer().renderFragment(document(markdown)) == expected)
