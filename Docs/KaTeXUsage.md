@@ -1,53 +1,19 @@
-# KaTeX Math Rendering Guide
+# Math
 
-Inline `$...$` and display `$$...$$` expressions become semantic math nodes.
-`HTMLRenderer` owns their HTML containers and the KaTeX resources required by
-complete documents.
-
-```swift
-import SwiftMarkdownParser
-
-let markdown = """
-The quadratic formula is $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$.
-
-$$
-\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}
-$$
-"""
-
-let document = try SwiftMarkdownParser().parse(markdown)
-let html = try await HTMLRenderer().renderDocument(
-    document,
-    metadata: HTMLDocumentMetadata(title: "Math Document")
-)
-```
-
-## Configuration
+| Write | Node |
+|---|---|
+| `$x^2$` | `AST.InlineMathNode` |
+| `$$x^2$$` | `AST.MathBlockNode` |
 
 ```swift
-let configuration = KaTeXConfiguration(
-    enabled: true,
-    assetSource: .bundled,
+let options = HTMLRenderOptions(katexConfiguration: KaTeXConfiguration(
+    assetSource: .bundled,      // or .cdn(version:), .custom(baseURL:)
     throwOnError: false,
     errorColor: "#cc0000",
-    minRuleThickness: nil,
     customCSS: ".math-display { padding: 1em; }"
-)
-
-let options = HTMLRenderOptions(katexConfiguration: configuration)
-let html = try await HTMLRenderer(options: options).renderDocument(document)
+))
+let page = try await HTMLRenderer(options: options).renderDocument(document)
 ```
 
-`assetSource` accepts `.bundled`, `.cdn(version:)`, or `.custom(baseURL:)`.
-Bundled mode inlines KaTeX, its stylesheet, and WOFF2 fonts so the document
-remains portable and works offline. Setting `enabled` to `false` omits KaTeX.
-Resources are included once and only when the document contains math.
-
-## AST nodes
-
-- `AST.InlineMathNode` represents inline `$...$` expressions.
-- `AST.MathBlockNode` represents display `$$...$$` expressions.
-
-Use `renderFragment(_:)` for embeddable markup and
-`renderDocument(_:metadata:)` when a complete document with correctly placed
-KaTeX assets is required.
+`.bundled` inlines KaTeX 0.16.21, CSS and fonts, so the page works offline. `enabled: false` omits it.
+SwiftUI shows the source unless you supply a [rich content adapter](SwiftUIRenderer.md#rich-content).
