@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-30
+
 ### Changed
 - **Diagrams are drawn by Pele instead of Mermaid.js**: the package bundles Pele 1.13.0 (`pele.global.js`, MIT) and removes `mermaid.min.js`. The ```` ```mermaid ```` fence is still the syntax. `.cdn(version:)` loads `pele@<version>/dist/pele.global.js`; its default version is `MermaidConfiguration.defaultRuntimeVersion`.
 - **Breaking, `MermaidConfiguration`**: `Theme` is now a palette emitted as `--pele-*` CSS variables (replaces the Mermaid theme enum and `ThemeVariables`); `fontFamily` is optional; `zoom` and `messages` are new. Removed: `securityLevel`, `startOnLoad`, `useMaxWidth`, `displayErrors`, `logLevel`, `flowchart`, `sequence`, `FlowchartConfig`, `SequenceConfig`, and the `.dark` and `.darkHighContrast` presets.
@@ -138,10 +140,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Resource Management**: Added deterministic source, nesting, and work protection for large or hostile documents
 - **User Content Safety**: Resource failures are atomic and never expose a partial document
 
-## [Previous Releases]
-
-### [1.0.0]
-- Initial release with CommonMark and GFM support
+### Initial feature set
+- CommonMark and GFM support
 - HTML and SwiftUI renderers
 - Basic parser configuration options
 - Comprehensive test suite
