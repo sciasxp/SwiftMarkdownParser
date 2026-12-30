@@ -23,8 +23,12 @@ public struct HTMLRenderer: Sendable {
         self.syntaxHighlighter = syntaxHighlighter
     }
 
-    /// Produces a self-contained embeddable fragment.
+    /// Produces a self-contained embeddable fragment. A fragment has no head, so it cannot carry
+    /// `HTMLScriptPolicy.shellScriptsOnly`, which makes it throw.
     public func renderFragment(_ document: AST.DocumentNode) async throws -> String {
+        guard options.scriptPolicy == .unrestricted else {
+            throw HTMLRenderingError.scriptPolicyRequiresDocument
+        }
         var requirements = BrowserRequirements()
         let body = try await renderBody(document, requirements: &requirements)
         return try browserDocumentAssembler.renderFragment(

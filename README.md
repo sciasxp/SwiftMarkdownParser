@@ -15,6 +15,7 @@ A Swift-native Markdown parser with AST generation, HTML rendering, and SwiftUI 
 - **HTML rendering** with cached syntax highlighting for 6 built-in programming languages
 - **SwiftUI rendering** for native iOS/macOS apps (requires iOS 17.0+/macOS 14.0+)
 - **AST generation** for custom processing and analysis
+- **HTML character references** (`&copy;`, `&#35;`, `&#x1F600;`) decoded in the AST and in both outputs
 - **Zero dependencies** - pure Swift implementation
 - **Async/await** support with Swift 6 concurrency
 - **Mermaid diagram** support in HTML plus SwiftUI host adapters and source fallback
@@ -297,12 +298,20 @@ let tokens = await highlighter.highlight(code, language: "swift")
 ## Known Limitations
 
 The parser targets CommonMark 0.30 and GFM syntax but is not fully conformant
-with the CommonMark specification:
+with the CommonMark specification. Around character references:
 
-- **HTML entity and numeric character references are not decoded.** Sequences
-  such as `&amp;`, `&copy;`, or `&#35;` are recognized but kept as literal text
-  in the AST and in rendered output instead of being replaced by the characters
-  they represent.
+- **Character references** follow CommonMark 0.30 section 2.5: named ones from
+  the HTML5 list, with their `;`, and decimal and hexadecimal ones. They are
+  decoded in text, link destinations and titles, image alt text, GFM autolinks,
+  and fence info strings. Code, math, Mermaid, HTML blocks, HTML tags, and
+  angle-bracket autolinks keep the source. A reference link matches the source
+  text of its label, so `[f&ouml;o]` does not find `[föo]: /url`.
+- **HTML comments** are not recognized as HTML, so references in them are
+  decoded.
+- **Inline link titles** are recognized only in some forms: `[a](/u "title")`
+  stays literal text.
+- **Backslash escapes** are not processed in inline link destinations and titles
+  or in info strings; there, an escaped `&` still starts no reference.
 
 `MarkdownWebView` is available on macOS only; on iOS, present `HTMLRenderer`
 output in your own web view or use `SwiftUIRenderer`.

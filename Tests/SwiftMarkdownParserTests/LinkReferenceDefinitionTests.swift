@@ -14,22 +14,14 @@ import Testing
 ///   autolinks; a soft or hard line break is `\n`. Code content drops its
 ///   trailing line endings.
 ///
-/// Every 4.7 example is ported; none is out of scope. A case that still fails
-/// lists its causes in `knownIssues`; the cause names what the case is waiting
-/// for (ADR 0016).
+/// Every 4.7 example is ported; none is out of scope.
 @Suite struct LinkReferenceDefinitionTests {
     struct Case: CustomTestStringConvertible, Sendable {
         let name: String
         let markdown: String
         let expected: String
-        var knownIssues: [KnownIssue] = []
 
         var testDescription: String { name }
-    }
-
-    /// Why a case still fails; a case lists every cause it depends on.
-    enum KnownIssue: String, Sendable {
-        case rawLabel = "a shortcut reference is matched on its decoded link text, not on its raw label"
     }
 
     static let specExamples: [Case] = [
@@ -46,8 +38,7 @@ import Testing
         Case(
             name: "Example 194",
             markdown: "[Foo*bar\\]]:my_(url) 'title (with parens)'\n\n[Foo*bar\\]]\n",
-            expected: #"p{[Foo*bar]](my_(url) "title (with parens)")}"#,
-            knownIssues: [.rawLabel]
+            expected: #"p{[Foo*bar]](my_(url) "title (with parens)")}"#
         ),
         Case(
             name: "Example 195",
@@ -281,15 +272,7 @@ import Testing
 
     private func check(_ testCase: Case) throws {
         let document = try SwiftMarkdownParser().parse(testCase.markdown)
-        let signature = Self.signature(of: document)
-        if !testCase.knownIssues.isEmpty {
-            let causes = testCase.knownIssues.map(\.rawValue).joined(separator: "; ")
-            withKnownIssue(Comment(rawValue: causes)) {
-                #expect(signature == testCase.expected)
-            }
-        } else {
-            #expect(signature == testCase.expected)
-        }
+        #expect(Self.signature(of: document) == testCase.expected)
     }
 
     // MARK: - Signature

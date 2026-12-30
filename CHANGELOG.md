@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A diagram Pele rejects now shows a localized message (`MermaidConfiguration.Messages`) and its source in place, and the readiness report stays `ready`; before, one bad diagram failed the whole `mermaid` feature.
 
 ### Added
+- `HTMLRenderOptions.scriptPolicy` (`HTMLScriptPolicy`). The default, `.unrestricted`, changes nothing. `.shellScriptsOnly` writes a Content-Security-Policy as the first element of the document's head that allows, by SHA-256 hash, only the inline scripts the shell writes (runtime prelude, bundled Pele and KaTeX, bootstrap, host scripts), plus `object-src 'none'` and `base-uri 'none'`: a script or event handler in the Markdown's raw HTML does not run, while the rest of that HTML still shows. It needs bundled runtimes (`HTMLRenderingError.scriptPolicyRequiresBundledAsset`) and a complete document (`renderFragment` throws `HTMLRenderingError.scriptPolicyRequiresDocument`).
 - `markdownRuntime` payload version 1 has an additive `rejectedDiagrams` count. `MermaidConfiguration.Messages` has `zoomIn`, `zoomOut` and `reset` (new initializer parameters with catalog defaults) for the zoom controls' accessible names.
 - **🎨 Professional Syntax Highlighting**: Complete syntax highlighting system for code blocks
   - **6 Programming Languages**: JavaScript, TypeScript, Swift, Kotlin, Python, Bash
@@ -123,6 +124,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Large Document Parsing**: Fixed issue where parser would stop at 100 blocks, preventing full document parsing
 - **Infinite Loop Protection**: Improved detection and prevention of parser infinite loops
 - **Performance**: Better handling of complex documents with many elements
+- **Character References**: Named, decimal, and hexadecimal references are decoded as CommonMark 0.30 section 2.5 specifies, instead of staying literal in the AST and in both outputs; this is an intentional behavior change
+  - They are decoded in text, link and image destinations and titles, image alt text, GFM autolinks, and fence info strings; code, math, Mermaid, HTML blocks, and HTML tags keep the source, and a decoded character never acts as Markdown syntax
+  - A `&` that starts no reference is one literal character; before, it took everything up to `;` or a space with it, so `**R&D**` and `[a](/u?x=1&y=2)` lost their closing delimiter
+  - Reference links match on the source text of their label, so `[*foo*]` and `[Foo*bar\]]` now find their definitions
+  - The inline parser no longer parses the same stretch again from each marker, so nested failed links and images and long runs of `*` or `_` that were refused at `maximumWork` now parse; many documents cost less, none measured without `&` costs more than before, and the default limits are unchanged. Not every input is linear: long text inside many nested `[` is still read once per level, within the nesting limit
 
 ### Security
 - **Destination Scheme Bypass**: A TAB, LF, or CR inside a destination's scheme (for example `java<TAB>script:alert(1)` in a reference definition) no longer reaches `href` or `src`; destinations are normalized the way browsers parse URLs before the scheme is checked

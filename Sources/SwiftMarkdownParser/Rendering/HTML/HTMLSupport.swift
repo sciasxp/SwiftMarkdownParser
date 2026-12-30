@@ -23,13 +23,17 @@ public struct HTMLRenderOptions: Sendable {
     /// Configuration for KaTeX math rendering
     public let katexConfiguration: KaTeXConfiguration
 
+    /// Which scripts a complete document may run.
+    public let scriptPolicy: HTMLScriptPolicy
+
     public init(
         baseURL: URL? = nil,
         sanitizeHTML: Bool = true,
         includeDefaultStyles: Bool = true,
         styleConfiguration: HTMLStyleConfiguration = .default,
         mermaidConfiguration: MermaidConfiguration = .default,
-        katexConfiguration: KaTeXConfiguration = .default
+        katexConfiguration: KaTeXConfiguration = .default,
+        scriptPolicy: HTMLScriptPolicy = .unrestricted
     ) {
         self.baseURL = baseURL
         self.sanitizeHTML = sanitizeHTML
@@ -37,6 +41,7 @@ public struct HTMLRenderOptions: Sendable {
         self.styleConfiguration = styleConfiguration
         self.mermaidConfiguration = mermaidConfiguration
         self.katexConfiguration = katexConfiguration
+        self.scriptPolicy = scriptPolicy
     }
 }
 
@@ -112,6 +117,8 @@ public enum HTMLRenderingError: Error, LocalizedError, Sendable {
     case invalidAssetURL(feature: String, value: String)
     case browserConfigurationEncodingFailed
     case invalidDocumentRegion(String)
+    case scriptPolicyRequiresDocument
+    case scriptPolicyRequiresBundledAsset(feature: String)
 
     public var errorDescription: String? {
         switch self {
@@ -125,6 +132,10 @@ public enum HTMLRenderingError: Error, LocalizedError, Sendable {
             return "Browser runtime configuration could not be encoded."
         case .invalidDocumentRegion(let id):
             return "HTML document region could not be assembled: \(id)"
+        case .scriptPolicyRequiresDocument:
+            return "The shell-scripts-only policy needs a complete document; a fragment has no head to carry it."
+        case .scriptPolicyRequiresBundledAsset(let feature):
+            return "The shell-scripts-only policy allows no remote script; bundle the \(feature) runtime."
         }
     }
 }

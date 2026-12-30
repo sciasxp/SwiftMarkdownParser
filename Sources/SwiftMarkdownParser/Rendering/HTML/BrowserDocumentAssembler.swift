@@ -29,11 +29,13 @@ struct BrowserDocumentAssembler: Sendable {
             options: options,
             loader: assetLoader
         ).assemble(requirements: requirements)
+        let scriptPolicy = try HTMLScriptPolicyHeader.meta(options, [assets.head, assets.bootstrap, host.scripts])
         return """
         <!DOCTYPE html>
         <html lang="\(host.language)">
         <head>
             <meta charset="UTF-8">
+            \(scriptPolicy)
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>\(host.title)</title>
             \(options.includeDefaultStyles ? Self.markdownCSS() : "")
