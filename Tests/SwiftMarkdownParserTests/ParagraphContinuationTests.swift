@@ -322,13 +322,6 @@ import Testing
     private func check(_ testCase: Case) throws {
         let document = try SwiftMarkdownParser().parse(testCase.markdown)
         let signature = LinkReferenceDefinitionTests.signature(of: document)
-        if !testCase.knownIssues.isEmpty {
-            let causes = testCase.knownIssues.map(\.rawValue).joined(separator: "; ")
-            withKnownIssue(Comment(rawValue: causes)) {
-                #expect(signature == testCase.expected)
-            }
-        } else {
-            #expect(signature == testCase.expected)
-        }
+        #expect(signature == testCase.expected)
     }
 }

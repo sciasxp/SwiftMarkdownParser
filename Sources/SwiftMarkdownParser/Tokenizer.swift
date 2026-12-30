@@ -114,7 +114,21 @@ final class MarkdownTokenizer {
 
     // State tracking for math blocks
     private var inMathBlock: Bool = false
-    
+
+    /// A run already scanned for an email address in vain: no later position
+    /// in it can start one either. Without it, a long run of many tokens, such
+    /// as "a&a&a&", is scanned once per token.
+    private var runWithoutEmail: Range<Int> = 0..<0
+
+    /// A stretch found to hold no thematic break: one of its characters and
+    /// blanks, too few of them or ending at something else. Trying again from
+    /// each of those characters is quadratic.
+    private var runWithoutThematicBreak: Range<Int> = 0..<0
+
+    /// The last ">", found once: a tag opens only before it. Scanning for ">"
+    /// from each unterminated "<" is quadratic.
+    private lazy var lastClosingAngle = characters.lastIndex(of: ">") ?? 0
+
     /// Initialize tokenizer with markdown source text
     init(_ sourceText: MarkdownSourceText, budget: ParsingBudget) {
         self.sourceText = sourceText
@@ -598,25 +612,19 @@ final class MarkdownTokenizer {
         return Token(type: .backslash, content: content, location: startLocation)
     }
     
+    /// An `.entity` token keeps the source of one valid reference; any other
+    /// "&" is literal text of its own.
     private func tokenizeEntity() -> Token {
         let startLocation = currentLocation
+        let reference = CharacterReference.match(in: characters, at: position)
         var content = ""
-        
-        content.append(currentChar) // &
-        advance()
-        
-        // Read until ; or whitespace
-        while !isAtEnd && currentChar != ";" && !currentChar.isWhitespace {
+
+        for _ in 0..<(reference?.length ?? 1) {
             content.append(currentChar)
             advance()
         }
-        
-        if currentChar == ";" {
-            content.append(currentChar)
-            advance()
-        }
-        
-        return Token(type: .entity, content: content, location: startLocation)
+
+        return Token(type: reference == nil ? .text : .entity, content: content, location: startLocation)
     }
     
     private func isHTMLTag() -> Bool {
@@ -633,12 +641,8 @@ final class MarkdownTokenizer {
         // Must start with letter
         guard pos < characters.count && characters[pos].isLetter else { return false }
         
-        // Look for closing >
-        while pos < characters.count && characters[pos] != ">" {
-            pos += 1
-        }
-        
-        return pos < characters.count && characters[pos] == ">"
+        // A closing > must follow
+        return pos < lastClosingAngle
     }
     
     private func tokenizeHTMLTag() -> Token {
@@ -677,7 +681,8 @@ final class MarkdownTokenizer {
             return tokenizeAutolink()
         }
 
-        guard currentChar.isLetter || currentChar.isNumber else { return nil }
+        guard currentChar.isLetter || currentChar.isNumber,
+              !runWithoutEmail.contains(position) else { return nil }
         var scan = position
         var atPosition: Int?
         var dotAfterAt = false
@@ -697,7 +702,10 @@ final class MarkdownTokenizer {
         guard let atPosition,
               atPosition > position,
               dotAfterAt,
-              finalCharacter != "." else { return nil }
+              finalCharacter != "." else {
+            runWithoutEmail = position..<scan
+            return nil
+        }
         return tokenizeAutolink()
     }
 
@@ -825,8 +833,9 @@ final class MarkdownTokenizer {
         let startLocation = currentLocation
         let char = currentChar
         
-        guard char == "-" || char == "*" || char == "_" else { return nil }
-        
+        guard char == "-" || char == "*" || char == "_",
+              !runWithoutThematicBreak.contains(position) else { return nil }
+
         var count = 0
         var pos = position
         
@@ -841,13 +850,17 @@ final class MarkdownTokenizer {
                 break
             } else {
                 // Other characters break the pattern
+                runWithoutThematicBreak = position..<pos
                 return nil
             }
             pos += 1
         }
-        
+
         // Must have at least 3 characters
-        guard count >= 3 else { return nil }
+        guard count >= 3 else {
+            runWithoutThematicBreak = position..<pos
+            return nil
+        }
         
         // Consume the entire line
         var content = ""
@@ -1175,6 +1188,13 @@ final class TokenStream {
         advance()
         return token
     }
+
+    /// The content of the tokens at `positions`, joined. Charges one unit per
+    /// token: with the one spent moving past it, what consuming it costs.
+    func content(in positions: Range<Int>) -> String {
+        budget.consumeWork(positions.count)
+        return positions.reduce(into: "") { $0 += tokens[$1].content }
+    }
     
     /// Check if current token matches the given type
     func check(_ type: TokenType) -> Bool {
@@ -1201,6 +1221,12 @@ final class TokenStream {
     func setPosition(_ pos: Int) {
         budget.consumeWork()
         position = max(0, min(pos, tokens.count))
+    }
+
+    /// Moves to a position already read past. Unlike `setPosition` it charges
+    /// no work: it reads nothing.
+    func seek(to position: Int) {
+        self.position = position
     }
 
     /// Location of the current token, or of the last token once past the
