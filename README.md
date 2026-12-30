@@ -33,7 +33,7 @@ Add to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/sciasxp/SwiftMarkdownParser.git", branch: "main")
+    .package(url: "https://github.com/sciasxp/SwiftMarkdownParser.git", from: "1.0.0")
 ]
 ```
 
