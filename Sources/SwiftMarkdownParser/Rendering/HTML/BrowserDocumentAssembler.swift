@@ -1,3 +1,5 @@
+import Foundation
+
 /// Owns browser enrichment, asset assembly, bootstrap behavior, and the
 /// complete HTML document shell behind the `HTMLRenderer` interface.
 struct BrowserDocumentAssembler: Sendable {
@@ -38,7 +40,7 @@ struct BrowserDocumentAssembler: Sendable {
             \(scriptPolicy)
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>\(host.title)</title>
-            \(options.includeDefaultStyles ? Self.markdownCSS() : "")
+            \(options.includeDefaultStyles ? markdownCSS() : "")
             \(assets.head)
             \(host.styles)
         </head>
@@ -53,7 +55,7 @@ struct BrowserDocumentAssembler: Sendable {
         """
     }
 
-    private static func markdownCSS() -> String {
+    private func markdownCSS() -> String {
         return """
         <style>
         /* Base styling */
@@ -316,21 +318,7 @@ struct BrowserDocumentAssembler: Sendable {
         }
 
         /* Syntax highlighting */
-        .language-swift .keyword { color: #a626a4; }
-        .language-swift .string { color: #50a14f; }
-        .language-swift .comment { color: #a0a1a7; font-style: italic; }
-        .language-swift .number { color: #986801; }
-        .language-swift .type { color: #0184bc; }
-
-        .language-javascript .keyword { color: #d73a49; }
-        .language-javascript .string { color: #032f62; }
-        .language-javascript .comment { color: #6a737d; font-style: italic; }
-        .language-javascript .number { color: #005cc5; }
-
-        .language-python .keyword { color: #d73a49; }
-        .language-python .string { color: #032f62; }
-        .language-python .comment { color: #6a737d; font-style: italic; }
-        .language-python .number { color: #005cc5; }
+        \(syntaxColorRules(Self.lightSyntaxColors))
 
         /* Dark mode support */
         @media (prefers-color-scheme: dark) {
@@ -392,9 +380,61 @@ struct BrowserDocumentAssembler: Sendable {
             .task-list-item-checked {
                 background-color: rgba(46, 160, 67, 0.15);
             }
+
+            \(syntaxColorRules(Self.darkSyntaxColors))
         }
         </style>
         """
     }
 
+    private typealias SyntaxPalette = [(color: String, types: [SyntaxTokenType])]
+
+    private static let lightSyntaxColors: SyntaxPalette = [
+        ("#D11A42", [.keyword, .modifier, .operator, .interpolation]),
+        ("#08851C", [.string, .template]),
+        ("#666666", [.comment]),
+        ("#004FB0", [.number, .constant, .builtin, .attribute]),
+        ("#632EA3", [.type, .generic, .function, .method]),
+        ("#262626", [.variable, .parameter]),
+    ]
+
+    private static let darkSyntaxColors: SyntaxPalette = [
+        ("#4F96D6", [.keyword, .modifier, .constant, .builtin]),
+        ("#DBDBDB", [.operator]),
+        ("#DBDB70", [.interpolation, .function, .method]),
+        ("#CF8F73", [.string, .template]),
+        ("#61AB61", [.comment]),
+        ("#B5D1A6", [.number]),
+        ("#EBC98C", [.attribute]),
+        ("#4AC7A3", [.type, .generic]),
+        ("#99BAD9", [.variable, .parameter]),
+    ]
+
+    /// Selects each token span of a code block by the exact `class` attribute written for it, so any
+    /// `cssPrefix` matches. `:where()` leaves each selector as specific as one class: a later host rule wins.
+    private func syntaxColorRules(_ palette: SyntaxPalette) -> String {
+        let highlighting = options.styleConfiguration.syntaxHighlighting
+        guard highlighting.enabled else { return "" }
+
+        let prefix = Self.escapeCSSString(highlighting.cssPrefix)
+        return palette.map { color, types in
+            let selectors = types.map { ":where(pre > code > span)[class=\"\(prefix)\($0.rawValue)\"]" }
+            return "\(selectors.joined(separator: ",\n")) { color: \(color); }"
+        }.joined(separator: "\n")
+    }
+
+    /// Hex-escapes everything but ASCII letters, digits and `-`, so the value cannot end the CSS string or
+    /// the `<style>` element. Line endings are normalized as the HTML parser does in the `class` attribute.
+    private static func escapeCSSString(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .unicodeScalars
+            .map { scalar in
+                let isSafe = scalar.isASCII
+                    && (scalar.properties.isAlphabetic || ("0"..."9").contains(scalar) || scalar == "-")
+                return isSafe ? String(scalar) : "\\\(String(scalar.value, radix: 16)) "
+            }
+            .joined()
+    }
 }
