@@ -67,6 +67,11 @@ struct HTMLSyntaxColorWebKitTests {
         let html = try await Self.render("```swift\n\(Self.swift)\n```", prefix: prefix)
         let page = try await ColorPage(html: html)
         defer { page.close() }
+        // The shell writes scripts of its own, so the count is compared with the default prefix's document.
+        let baseline = try await ColorPage(html: Self.render("```swift\n\(Self.swift)\n```"))
+        defer { baseline.close() }
+        let elements = "String([...document.querySelectorAll('style, script')].map(element => element.tagName))"
+        let expectedElements = try await baseline.string(elements)
         // The HTML parser turns every CR and CRLF of an attribute value into LF.
         let domPrefix = prefix.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
 
@@ -74,8 +79,7 @@ struct HTMLSyntaxColorWebKitTests {
             try await page.setDark(dark)
 
             Self.expect(try await page.spans(prefix: domPrefix), matches: palette, context: "dark: \(dark)")
-            #expect(try await page.string("String(document.querySelectorAll('style').length)") == "1")
-            #expect(try await page.string("String(document.querySelectorAll('script').length)") == "0")
+            #expect(try await page.string(elements) == expectedElements)
             #expect(try await page.string("getComputedStyle(document.body).color")
                 == Self.rgb(dark ? "#C9D1D9" : "#333333"))
         }

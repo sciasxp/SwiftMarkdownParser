@@ -24,7 +24,7 @@ Off by default in both outputs.
 let options = SwiftUIRenderOptions(syntaxHighlightingTheme: .xcode)  // .github, .vsCodeDark
 ```
 
-## HTML: enable, then style the classes
+## HTML: enable, then override the classes you want
 
 ```swift
 let options = HTMLRenderOptions(
@@ -40,8 +40,16 @@ let options = HTMLRenderOptions(
 .tok-comment { color: #008500; }
 ```
 
-HTML applies no theme colors by itself. Token class names follow `SyntaxTokenType` in
+Each token is `<span class="<cssPrefix><token type>">`. Token class names follow `SyntaxTokenType` in
 [`SyntaxHighlighting.swift`](../Sources/SwiftMarkdownParser/SyntaxHighlighting.swift).
+
+`renderDocument` with `includeDefaultStyles` (the default) colors those spans for any `cssPrefix`, following
+`prefers-color-scheme`. The palette is one for all languages: the GitHub colors in light mode and the VS Code
+Dark colors in dark mode. `identifier`, `punctuation` and `plain` keep the code block's text color.
+
+Your rules in `HTMLDocumentAssembly.styles` win: a single-class rule such as the ones above replaces the default
+color in both modes, so add your own `@media (prefers-color-scheme: dark)` block if the two need to differ.
+`renderFragment` and `includeDefaultStyles: false` emit no colors.
 
 ## Use the tokens yourself
 

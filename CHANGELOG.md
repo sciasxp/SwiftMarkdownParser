@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The default stylesheet of `renderDocument` now colors syntax-highlighted code (GH-32). Its selectors never matched the emitted `<cssPrefix><token type>` classes, so no default color applied. With highlighting enabled, all six languages get one palette in light and dark mode, without italics, for any `cssPrefix`; a single-class rule in `HTMLDocumentAssembly.styles` still overrides it.
+
 ## [1.0.0] - 2026-12-30
 
 ### Changed
