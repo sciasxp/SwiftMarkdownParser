@@ -76,6 +76,16 @@ import Testing
         #expect(try text(markdown) == markdown)
     }
 
+    /// A backtick run after a backslash counts whole in what a failed search
+    /// keeps. In text the backslash escapes the run's first backtick.
+    @Test(arguments: ["&", "x"])
+    func distinctBacktickRunsAfterBackslashes_parseWithDefaultLimits(prefix: String) throws {
+        let openers = (1...200).map { "\\" + String(repeating: "`", count: $0) + "a" }.joined()
+        let tail = String(repeating: " a", count: 40_000)
+        let shown = (1...200).map { String(repeating: "`", count: $0) + "a" }.joined()
+        #expect(try text(prefix + openers + tail) == prefix + shown + tail)
+    }
+
     /// Each "-", "*" or "_" once read the rest of its line looking for a
     /// thematic break. That scan charges no work, so only time shows it: about
     /// 18 s in debug for the shortest of these, under 1 s when linear.
