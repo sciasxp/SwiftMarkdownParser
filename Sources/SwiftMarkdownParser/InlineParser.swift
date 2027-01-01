@@ -432,18 +432,33 @@ final class InlineParser {
         while !tokenStream.isAtEnd {
             let token = tokenStream.current
 
-            if token.type == .backtick {
-                if token.content.count == backtickCount {
-                    tokenStream.advance()
+            // A backslash is literal here: a backtick or a line ending in its
+            // token counts as one outside it
+            let escaped = token.type == .backslash ? token.content.dropFirst().first : nil
+
+            if token.type == .backtick || escaped == "`" {
+                let runStart = tokenStream.currentPosition
+                tokenStream.advance()
+                var run = token.content
+                if escaped != nil {
+                    content += "\\"
+                    run = "`"
+                    if tokenStream.check(.backtick) {
+                        run += tokenStream.consume().content
+                    }
+                }
+                if run.count == backtickCount {
                     foundClosing = true
                     break
                 }
-                lastRuns[token.content.count] = tokenStream.currentPosition
+                lastRuns[run.count] = runStart
+                content += run
+                continue
             }
 
             // A line ending is a space; the next line's indentation is not content
-            if token.type == .newline {
-                content += " "
+            if token.type == .newline || escaped.map(MarkdownSourceText.isLineEnding) == true {
+                content += escaped == nil ? " " : "\\ "
                 tokenStream.advance()
                 skipLineIndentation()
                 continue

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - The default stylesheet of `renderDocument` now colors syntax-highlighted code (GH-32). Its selectors never matched the emitted `<cssPrefix><token type>` classes, so no default color applied. With highlighting enabled, all six languages get one palette in light and dark mode, without italics, for any `cssPrefix`; a single-class rule in `HTMLDocumentAssembly.styles` still overrides it.
+- Backslashes are literal inside code spans, as in CommonMark 0.30 section 6.1 (GH-30). A backslash no longer keeps the backticks after it from closing the span (`` `foo\` `` is a span with content `foo\`), and one before a line ending stays in the content while the line ending becomes a space. Escapes outside code spans do not change.
 
 ## [1.0.0] - 2026-12-30
 
